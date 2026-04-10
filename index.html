@@ -4,50 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>musi · lipu 1</title>
-    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div id="app">
-      <header class="header">
-        <h1>musi</h1>
-        <p class="subtitle" lang="tok">lipu sona · nanpa wan</p>
-      </header>
-      <section class="hud">
-        <div class="task-panel">
-          <p id="task-toki" class="task-toki" lang="tok"></p>
-        </div>
-        <div class="progress">
-          <span id="progress-text"></span>
-        </div>
-        <div class="dev-bar">
-          <button type="button" id="reset-stage" class="dev-btn">Reset stage</button>
-          <button type="button" id="skip-stage" class="dev-btn">Skip stage</button>
-        </div>
-      </section>
-      <div class="play-row">
-        <div id="world-wrap" class="world-wrap">
-          <div id="grid" class="grid" aria-label="ma"></div>
-        </div>
-        <aside id="thoughts" class="thoughts" aria-label="toki lawa"></aside>
-      </div>
-      <section class="controls-panel">
-        <p class="keys-help" aria-label="ilo">
-          <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd>
-          <span class="keys-gap"></span>
-          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
-          <span class="keys-gap"></span>
-          <kbd>␣</kbd>
-        </p>
-      </section>
-      <div id="win-banner" class="win-banner" hidden>
-        <p lang="tok">pona!</p>
-        <button type="button" id="restart" lang="tok">sin</button>
-      </div>
-      <div id="lose-banner" class="win-banner lose-banner" hidden>
-        <p lang="tok">ike!</p>
-        <button type="button" id="restart-lose" lang="tok">sin</button>
-      </div>
-    </div>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/ui/main.tsx"></script>
   </body>
 </html>
