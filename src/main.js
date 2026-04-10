@@ -1,29 +1,73 @@
-import { TASKS, TILE_EMOJI, pickPlayerStart } from './gameData.js';
+import { TASKS, TILE_EMOJI } from './gameData.js';
+import {
+  applyExitTile,
+  tryMovePlayer,
+  afterPlayerStep,
+  tryPlayerAction,
+  buildThoughts,
+  tileAt,
+} from './sim.js';
 
 const gridEl = document.getElementById('grid');
+const thoughtsEl = document.getElementById('thoughts');
 const taskTokiEl = document.getElementById('task-toki');
 const progressTextEl = document.getElementById('progress-text');
 const winBanner = document.getElementById('win-banner');
+const loseBanner = document.getElementById('lose-banner');
 const restartBtn = document.getElementById('restart');
+const restartLoseBtn = document.getElementById('restart-lose');
+const resetStageBtn = document.getElementById('reset-stage');
+const skipStageBtn = document.getElementById('skip-stage');
+
+/** Parsed from `--cell-size` in style.css (fallback 5.5). */
+function cellSizeRem() {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue('--cell-size').trim();
+  const n = parseFloat(raw);
+  return Number.isFinite(n) ? n : 5.5;
+}
 
 let taskIndex = 0;
-/** @type {{ width: number, height: number, rows: string[][] }} */
-let world;
-let player = { x: 0, y: 0 };
-let currentTask;
+let state;
 
-function tileAt(px, py) {
-  return world.rows[py]?.[px] ?? 'wall';
+function kiliSizeClass(t) {
+  if (t === 'kili_s') return 'kili-s';
+  if (t === 'kili_m') return 'kili-m';
+  if (t === 'kili_l') return 'kili-l';
+  if (t === 'kili_rotten') return 'kili-rotten';
+  return '';
+}
+
+function soweliSizeClass(e) {
+  if (e.variant === 'lili') return 'soweli-lili';
+  if (e.variant === 'suli') return 'soweli-suli';
+  return 'soweli-norm';
+}
+
+function renderThoughts() {
+  thoughtsEl.replaceChildren();
+  for (const row of buildThoughts(state)) {
+    const line = document.createElement('div');
+    line.className = 'thought-row';
+    const g = document.createElement('span');
+    g.className = 'thought-glyph';
+    g.textContent = row.glyph;
+    const b = document.createElement('span');
+    b.className = 'thought-bubble';
+    b.textContent = row.bubble;
+    line.appendChild(g);
+    line.appendChild(b);
+    thoughtsEl.appendChild(line);
+  }
 }
 
 function renderGrid() {
   gridEl.replaceChildren();
-  gridEl.style.gridTemplateColumns = `repeat(${world.width}, 2.75rem)`;
+  gridEl.style.gridTemplateColumns = `repeat(${state.width}, ${cellSizeRem()}rem)`;
 
-  for (let y = 0; y < world.height; y++) {
-    for (let x = 0; x < world.width; x++) {
+  for (let y = 0; y < state.height; y++) {
+    for (let x = 0; x < state.width; x++) {
       const cell = document.createElement('div');
-      const id = world.rows[y][x];
+      const id = tileAt(state, x, y);
       cell.className = 'cell';
       if (id === 'floor') cell.classList.add('floor');
 
@@ -34,11 +78,30 @@ function renderGrid() {
       if (base) {
         const span = document.createElement('span');
         span.textContent = base;
+        span.className = `tile-base ${kiliSizeClass(id)}`;
         span.setAttribute('aria-hidden', 'true');
         inner.appendChild(span);
       }
 
-      if (player.x === x && player.y === y) {
+      const here = state.entities.filter((e) => e.x === x && e.y === y);
+      here.sort((a, b) => {
+        const o = { npc: 0, soweli: 1 };
+        return (o[a.role] ?? 2) - (o[b.role] ?? 2);
+      });
+      let npcIdx = 0;
+      for (const ent of here) {
+        const sp = document.createElement('span');
+        sp.className = `entity ${ent.role === 'npc' ? 'npc-layer' : 'soweli-layer'} ${ent.role === 'soweli' ? soweliSizeClass(ent) : ''}`;
+        if (ent.role === 'npc') {
+          sp.textContent = ent.caught ? '🧎' : npcIdx % 2 ? '🧒' : '🧑';
+          npcIdx += 1;
+        } else {
+          sp.textContent = '🐕';
+        }
+        inner.appendChild(sp);
+      }
+
+      if (state.player.x === x && state.player.y === y) {
         const p = document.createElement('span');
         p.className = 'player';
         p.textContent = '🧍';
@@ -51,25 +114,23 @@ function renderGrid() {
   }
 }
 
-function loadTask(index) {
-  taskIndex = index;
-  currentTask = TASKS[index];
-  taskTokiEl.textContent = currentTask.toki;
-  progressTextEl.textContent = `${index + 1} / ${TASKS.length}`;
-
-  world = currentTask.world();
-  player = pickPlayerStart(world, currentTask.seed);
+function renderAll() {
   renderGrid();
+  renderThoughts();
 }
 
-function tryComplete() {
-  const here = tileAt(player.x, player.y);
-  if (here !== currentTask.targetTile) {
-    gridEl.classList.remove('shake');
-    void gridEl.offsetWidth;
-    gridEl.classList.add('shake');
-    return;
-  }
+function loadTask(index) {
+  taskIndex = index;
+  const task = TASKS[index];
+  taskTokiEl.textContent = task.toki;
+  progressTextEl.textContent = `${index + 1} / ${TASKS.length}`;
+
+  state = task.init();
+  applyExitTile(state);
+  renderAll();
+}
+
+function advanceWin() {
   if (taskIndex + 1 >= TASKS.length) {
     winBanner.hidden = false;
     return;
@@ -77,45 +138,82 @@ function tryComplete() {
   loadTask(taskIndex + 1);
 }
 
-function move(dx, dy) {
-  const nx = player.x + dx;
-  const ny = player.y + dy;
-  if (nx < 0 || ny < 0 || nx >= world.width || ny >= world.height) return;
-  const tile = world.rows[ny][nx];
-  if (tile === 'wall') return;
-  player = { x: nx, y: ny };
-  renderGrid();
+function shake(el) {
+  el.classList.remove('shake');
+  void el.offsetWidth;
+  el.classList.add('shake');
 }
 
 function onKeydown(e) {
-  if (winBanner.hidden === false) return;
+  if (winBanner.hidden === false || loseBanner.hidden === false) return;
 
   const key = e.key.toLowerCase();
   if (key === 'arrowup' || key === 'w') {
     e.preventDefault();
-    move(0, -1);
+    if (tryMovePlayer(state, 0, -1)) {
+      const r = afterPlayerStep(state);
+      if (r === 'win') advanceWin();
+      else if (r === 'lose') loseBanner.hidden = false;
+      renderAll();
+    }
   } else if (key === 'arrowdown' || key === 's') {
     e.preventDefault();
-    move(0, 1);
+    if (tryMovePlayer(state, 0, 1)) {
+      const r = afterPlayerStep(state);
+      if (r === 'win') advanceWin();
+      else if (r === 'lose') loseBanner.hidden = false;
+      renderAll();
+    }
   } else if (key === 'arrowleft' || key === 'a') {
     e.preventDefault();
-    move(-1, 0);
+    if (tryMovePlayer(state, -1, 0)) {
+      const r = afterPlayerStep(state);
+      if (r === 'win') advanceWin();
+      else if (r === 'lose') loseBanner.hidden = false;
+      renderAll();
+    }
   } else if (key === 'arrowright' || key === 'd') {
     e.preventDefault();
-    move(1, 0);
+    if (tryMovePlayer(state, 1, 0)) {
+      const r = afterPlayerStep(state);
+      if (r === 'win') advanceWin();
+      else if (r === 'lose') loseBanner.hidden = false;
+      renderAll();
+    }
   } else if (key === ' ' || key === 'spacebar') {
     e.preventDefault();
-    tryComplete();
+    const r = tryPlayerAction(state);
+    if (r === 'win') advanceWin();
+    else if (r === 'bad') shake(gridEl);
+    renderAll();
   }
+}
+
+function restart() {
+  winBanner.hidden = true;
+  loseBanner.hidden = true;
+  loadTask(0);
+}
+
+function resetCurrentStage() {
+  winBanner.hidden = true;
+  loseBanner.hidden = true;
+  loadTask(taskIndex);
+}
+
+function skipCurrentStage() {
+  winBanner.hidden = true;
+  loseBanner.hidden = true;
+  advanceWin();
 }
 
 loadTask(0);
 
 document.addEventListener('keydown', onKeydown);
-restartBtn.addEventListener('click', () => {
-  winBanner.hidden = true;
-  loadTask(0);
-});
+restartBtn.addEventListener('click', restart);
+restartLoseBtn.addEventListener('click', resetCurrentStage);
+resetStageBtn.addEventListener('click', resetCurrentStage);
+skipStageBtn.addEventListener('click', skipCurrentStage);
 
 gridEl.addEventListener('animationend', () => {
   gridEl.classList.remove('shake');

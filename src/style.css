@@ -5,6 +5,7 @@
   --muted: #8b9cb3;
   --accent: #6ee7b7;
   --border: #2d3a4d;
+  --cell-size: 5.5rem;
   font-family: "Segoe UI", system-ui, sans-serif;
 }
 
@@ -25,7 +26,7 @@ body {
 }
 
 #app {
-  max-width: 56rem;
+  max-width: 90rem;
   margin: 0 auto;
   padding: 1rem 1.25rem 2rem;
 }
@@ -76,12 +77,85 @@ body {
   color: var(--muted);
 }
 
+.dev-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  align-self: center;
+}
+
+.dev-btn {
+  padding: 0.35rem 0.65rem;
+  font-size: 0.75rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: #243044;
+  color: var(--muted);
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.dev-btn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.play-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
 .world-wrap {
+  flex: 0 0 auto;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0.75rem;
   overflow: auto;
+}
+
+.thoughts {
+  flex: 1 1 12rem;
+  min-width: 10rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.65rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.thought-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 2.2rem;
+  width: 100%;
+}
+
+.thought-glyph {
+  width: 3.5rem;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.thought-bubble {
+  flex: 0 0 50%;
+  width: 50%;
+  max-width: 50%;
+  box-sizing: border-box;
+  background: #243044;
+  border-radius: 10px;
+  padding: 0.25rem 0.35rem;
+  text-align: center;
+  font-size: 2.5rem;
+  line-height: 1.3;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .grid {
@@ -95,12 +169,12 @@ body {
 }
 
 .cell {
-  width: 2.75rem;
-  height: 2.75rem;
+  width: var(--cell-size);
+  height: var(--cell-size);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.65rem;
+  font-size: 3.3rem;
   line-height: 1;
   background: #1e2a3a;
   user-select: none;
@@ -110,10 +184,50 @@ body {
   background: #1e2a3a;
 }
 
+.tile-base.kili-s {
+  font-size: 1.64rem;
+}
+
+.tile-base.kili-m {
+  font-size: 2.3rem;
+}
+
+.tile-base.kili-l {
+  font-size: 3rem;
+}
+
+.tile-base.kili-rotten {
+  font-size: 2.1rem;
+  filter: sepia(0.55) hue-rotate(-25deg) saturate(1.4) brightness(0.85);
+}
+
+.entity {
+  position: absolute;
+  line-height: 1;
+  filter: drop-shadow(0 0 2px #000);
+}
+
+.npc-layer {
+  font-size: 2.3rem;
+}
+
+.soweli-layer.soweli-lili {
+  font-size: 1.9rem;
+}
+
+.soweli-layer.soweli-norm {
+  font-size: 2.6rem;
+}
+
+.soweli-layer.soweli-suli {
+  font-size: 3.3rem;
+}
+
 .cell .player {
   position: absolute;
-  font-size: 1.5rem;
+  font-size: 2.9rem;
   filter: drop-shadow(0 0 2px #000);
+  z-index: 3;
 }
 
 .cell-inner {
@@ -169,6 +283,10 @@ kbd {
 .win-banner p {
   margin: 0;
   font-size: 1.25rem;
+}
+
+.lose-banner p {
+  color: #f87171;
 }
 
 #restart {

@@ -1,54 +1,20 @@
-/** Worlds: JSON-friendly grids (tile ids). Vocabulary aligned with lipu sona nanpa wan. */
+/** Worlds + task initial state. Meaning is shown through play, not glosses. */
 
-/** Tile ids → base emoji (player drawn on top). */
 export const TILE_EMOJI = {
   floor: '',
   wall: '⬛',
-  soweli: '🐕',
-  kili: '🍎',
+  exit: '🚪',
+  kili_s: '🍎',
+  kili_m: '🍎',
+  kili_l: '🍎',
+  kili_rotten: '🍎',
 };
 
-function mulberry32(seed) {
-  return function () {
-    let t = (seed += 0x6d2b79f5);
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+/** @typedef {{ id: string, role: 'npc' | 'soweli', x: number, y: number, variant?: 'lili' | 'suli', caught?: boolean, escaped?: boolean, lastAte?: 's' | 'm' | 'l' | 'rotten' }} Entity */
 
-export const TILE_WORDS = ['soweli', 'kili'];
+/** @typedef {{ rows: string[][], width: number, height: number, player: {x:number,y:number}, entities: Entity[], exit: {x:number,y:number}|null, mode: string, dogFriendly: boolean, seed: number }} GameState */
 
-export function buildWorldForWords({
-  width,
-  height,
-  words = TILE_WORDS,
-  seed = 1,
-  walls = [],
-  reserved = [],
-}) {
-  const rng = mulberry32(seed >>> 0);
-  const taken = new Set(reserved.map(([x, y]) => `${x},${y}`));
-  const tiles = [];
-  const placeable = words.filter((w) => TILE_EMOJI[w] && w !== 'floor' && w !== 'wall');
-
-  for (const w of placeable) {
-    let placed = false;
-    for (let attempt = 0; attempt < width * height * 2 && !placed; attempt++) {
-      const x = (rng() * width) | 0;
-      const y = (rng() * height) | 0;
-      const key = `${x},${y}`;
-      if (taken.has(key)) continue;
-      tiles.push([x, y, w]);
-      taken.add(key);
-      placed = true;
-    }
-  }
-
-  return makeWorld({ width, height, tiles, walls });
-}
-
-export function makeWorld({ width, height, tiles, walls = [] }) {
+export function makeWorld({ width, height, tiles = [], walls = [] }) {
   const rows = Array.from({ length: height }, () =>
     Array.from({ length: width }, () => 'floor'),
   );
@@ -63,170 +29,218 @@ export function makeWorld({ width, height, tiles, walls = [] }) {
   return { width, height, rows };
 }
 
-/** Random floor cell to start on (never on soweli/kili). */
-export function pickPlayerStart(world, seed) {
-  const rng = mulberry32(seed >>> 0);
-  const floors = [];
-  for (let y = 0; y < world.height; y++) {
-    for (let x = 0; x < world.width; x++) {
-      if (world.rows[y][x] === 'floor') floors.push({ x, y });
-    }
-  }
-  if (floors.length === 0) return { x: 0, y: 0 };
-  return floors[(rng() * floors.length) | 0];
+function cloneRows(rows) {
+  return rows.map((r) => [...r]);
 }
 
-/**
- * 10 tasks: toki pona line only. Complete by moving onto the matching tile and pressing Space.
- * Subject of the sentence names which tile (soweli / kili). ona = the lone thing on the map.
- */
+/** Deep initial state for each task. */
+function baseState(world, rest) {
+  return {
+    rows: cloneRows(world.rows),
+    width: world.width,
+    height: world.height,
+    player: { ...rest.player },
+    entities: rest.entities.map((e) => ({ ...e })),
+    exit: rest.exit ? { ...rest.exit } : null,
+    mode: rest.mode,
+    dogFriendly: rest.dogFriendly,
+    seed: rest.seed,
+    eatTarget: rest.eatTarget ?? null,
+    playerAteWrong: false,
+  };
+}
+
 export const TASKS = [
   {
     id: 1,
-    toki: 'soweli li pona.',
-    targetTile: 'soweli',
-    seed: 0x111,
-    world: () =>
-      buildWorldForWords({
-        width: 6,
-        height: 4,
-        words: TILE_WORDS,
-        seed: 0xa01,
-      }),
+    toki: 'soweli li ike.',
+    init: () => {
+      const world = makeWorld({
+        width: 9,
+        height: 6,
+        walls: [
+          [4, 0, 'wall'],
+          [4, 1, 'wall'],
+          [4, 2, 'wall'],
+          [4, 3, 'wall'],
+        ],
+        tiles: [],
+      });
+      return baseState(world, {
+        mode: 'flee_bad_soweli',
+        dogFriendly: false,
+        seed: 0x101,
+        exit: { x: 8, y: 3 },
+        player: { x: 0, y: 3 },
+        entities: [
+          { id: 's', role: 'soweli', x: 3, y: 3, variant: 'ike' },
+          { id: 'n1', role: 'npc', x: 1, y: 1 },
+          { id: 'n2', role: 'npc', x: 2, y: 5 },
+        ],
+      });
+    },
   },
   {
     id: 2,
-    toki: 'kili li suli.',
-    targetTile: 'kili',
-    seed: 0x222,
-    world: () =>
-      buildWorldForWords({
-        width: 6,
-        height: 4,
-        words: TILE_WORDS,
-        seed: 0xa02,
-      }),
+    toki: 'kili li lili.',
+    init: () => {
+      const world = makeWorld({
+        width: 8,
+        height: 5,
+        walls: [],
+        tiles: [
+          [1, 2, 'kili_l'],
+          [3, 2, 'kili_m'],
+          [5, 2, 'kili_s'],
+          [6, 1, 'kili_m'],
+          [2, 4, 'kili_s'],
+        ],
+      });
+      return baseState(world, {
+        mode: 'eat_kili',
+        eatTarget: 's',
+        dogFriendly: true,
+        seed: 0x202,
+        exit: null,
+        player: { x: 0, y: 2 },
+        entities: [
+          { id: 'n1', role: 'npc', x: 7, y: 0 },
+          { id: 'n2', role: 'npc', x: 0, y: 4 },
+        ],
+      });
+    },
   },
   {
     id: 3,
-    toki: 'soweli li ike.',
-    targetTile: 'soweli',
-    seed: 0x333,
-    world: () =>
-      makeWorld({
+    toki: 'soweli li pona.',
+    init: () => {
+      const world = makeWorld({
         width: 7,
         height: 5,
+        tiles: [],
         walls: [
-          [3, 0, 'wall'],
+          [2, 0, 'wall'],
+          [2, 1, 'wall'],
+        ],
+      });
+      return baseState(world, {
+        mode: 'greet_soweli',
+        dogFriendly: true,
+        seed: 0x303,
+        exit: null,
+        player: { x: 0, y: 2 },
+        entities: [
+          { id: 's', role: 'soweli', x: 5, y: 2, variant: 'pona' },
+          { id: 'n1', role: 'npc', x: 3, y: 4 },
+          { id: 'n2', role: 'npc', x: 1, y: 0 },
+        ],
+      });
+    },
+  },
+  {
+    id: 4,
+    toki: 'kili li suli.',
+    init: () => {
+      const world = makeWorld({
+        width: 8,
+        height: 5,
+        tiles: [
+          [2, 2, 'kili_s'],
+          [4, 2, 'kili_l'],
+          [6, 2, 'kili_m'],
+          [1, 4, 'kili_m'],
+        ],
+      });
+      return baseState(world, {
+        mode: 'eat_kili',
+        eatTarget: 'l',
+        dogFriendly: true,
+        seed: 0x404,
+        exit: null,
+        player: { x: 0, y: 2 },
+        entities: [
+          { id: 'n1', role: 'npc', x: 7, y: 4 },
+          { id: 'n2', role: 'npc', x: 0, y: 0 },
+        ],
+      });
+    },
+  },
+  {
+    id: 5,
+    toki: 'kili li ike.',
+    init: () => {
+      const world = makeWorld({
+        width: 8,
+        height: 5,
+        walls: [
           [3, 1, 'wall'],
           [3, 2, 'wall'],
         ],
         tiles: [
-          [1, 2, 'soweli'],
-          [5, 2, 'kili'],
+          [5, 0, 'kili_rotten'],
+          [6, 3, 'kili_rotten'],
+          [1, 3, 'kili_rotten'],
         ],
-      }),
-  },
-  {
-    id: 4,
-    toki: 'kili li lili.',
-    targetTile: 'kili',
-    seed: 0x444,
-    world: () =>
-      makeWorld({
-        width: 7,
-        height: 5,
-        walls: [
-          [2, 2, 'wall'],
-          [3, 2, 'wall'],
-          [4, 2, 'wall'],
+      });
+      return baseState(world, {
+        mode: 'flee_bad_kili',
+        dogFriendly: true,
+        seed: 0x505,
+        exit: { x: 7, y: 2 },
+        player: { x: 0, y: 2 },
+        entities: [
+          { id: 'n1', role: 'npc', x: 4, y: 0 },
+          { id: 'n2', role: 'npc', x: 2, y: 4 },
         ],
-        tiles: [
-          [0, 4, 'soweli'],
-          [6, 0, 'kili'],
-        ],
-      }),
-  },
-  {
-    id: 5,
-    toki: 'soweli li lili.',
-    targetTile: 'soweli',
-    seed: 0x555,
-    world: () =>
-      buildWorldForWords({
-        width: 7,
-        height: 5,
-        words: TILE_WORDS,
-        seed: 0xa05,
-      }),
+      });
+    },
   },
   {
     id: 6,
-    toki: 'kili li pona.',
-    targetTile: 'kili',
-    seed: 0x666,
-    world: () =>
-      buildWorldForWords({
-        width: 7,
+    toki: 'soweli li lili.',
+    init: () => {
+      const world = makeWorld({
+        width: 8,
         height: 5,
-        words: TILE_WORDS,
-        seed: 0xa06,
-      }),
+        tiles: [],
+        walls: [],
+      });
+      return baseState(world, {
+        mode: 'greet_lili_soweli',
+        dogFriendly: true,
+        seed: 0x606,
+        exit: null,
+        player: { x: 0, y: 2 },
+        entities: [
+          { id: 's', role: 'soweli', x: 5, y: 2, variant: 'lili' },
+          { id: 'b', role: 'soweli', x: 2, y: 2, variant: 'suli' },
+          { id: 'n1', role: 'npc', x: 6, y: 0 },
+        ],
+      });
+    },
   },
   {
     id: 7,
     toki: 'soweli li suli.',
-    targetTile: 'soweli',
-    seed: 0x777,
-    world: () =>
-      buildWorldForWords({
+    init: () => {
+      const world = makeWorld({
         width: 8,
         height: 5,
-        words: TILE_WORDS,
-        seed: 0xa07,
-        walls: [
-          [1, 1, 'wall'],
-          [2, 1, 'wall'],
-          [5, 3, 'wall'],
-          [6, 3, 'wall'],
+        tiles: [],
+        walls: [[4, 2, 'wall']],
+      });
+      return baseState(world, {
+        mode: 'greet_suli_soweli',
+        dogFriendly: true,
+        seed: 0x707,
+        exit: null,
+        player: { x: 0, y: 2 },
+        entities: [
+          { id: 's', role: 'soweli', x: 6, y: 2, variant: 'suli' },
+          { id: 'b', role: 'soweli', x: 2, y: 2, variant: 'lili' },
+          { id: 'n1', role: 'npc', x: 1, y: 4 },
         ],
-      }),
-  },
-  {
-    id: 8,
-    toki: 'kili li ike.',
-    targetTile: 'kili',
-    seed: 0x888,
-    world: () =>
-      buildWorldForWords({
-        width: 8,
-        height: 5,
-        words: TILE_WORDS,
-        seed: 0xa08,
-      }),
-  },
-  {
-    id: 9,
-    toki: 'ona li soweli.',
-    targetTile: 'soweli',
-    seed: 0x999,
-    world: () =>
-      makeWorld({
-        width: 5,
-        height: 4,
-        tiles: [[3, 1, 'soweli']],
-      }),
-  },
-  {
-    id: 10,
-    toki: 'ona li kili.',
-    targetTile: 'kili',
-    seed: 0xaaa,
-    world: () =>
-      makeWorld({
-        width: 5,
-        height: 4,
-        tiles: [[1, 2, 'kili']],
-      }),
+      });
+    },
   },
 ];

@@ -19,9 +19,16 @@
         <div class="progress">
           <span id="progress-text"></span>
         </div>
+        <div class="dev-bar">
+          <button type="button" id="reset-stage" class="dev-btn">Reset stage</button>
+          <button type="button" id="skip-stage" class="dev-btn">Skip stage</button>
+        </div>
       </section>
-      <div id="world-wrap" class="world-wrap">
-        <div id="grid" class="grid" aria-label="ma"></div>
+      <div class="play-row">
+        <div id="world-wrap" class="world-wrap">
+          <div id="grid" class="grid" aria-label="ma"></div>
+        </div>
+        <aside id="thoughts" class="thoughts" aria-label="toki lawa"></aside>
       </div>
       <section class="controls-panel">
         <p class="keys-help" aria-label="ilo">
@@ -35,6 +42,10 @@
       <div id="win-banner" class="win-banner" hidden>
         <p lang="tok">pona!</p>
         <button type="button" id="restart" lang="tok">sin</button>
+      </div>
+      <div id="lose-banner" class="win-banner lose-banner" hidden>
+        <p lang="tok">ike!</p>
+        <button type="button" id="restart-lose" lang="tok">sin</button>
       </div>
     </div>
     <script type="module" src="/src/main.js"></script>
