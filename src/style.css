@@ -1,0 +1,200 @@
+:root {
+  --bg: #0f1419;
+  --panel: #1a2332;
+  --text: #e8ecf1;
+  --muted: #8b9cb3;
+  --accent: #6ee7b7;
+  --border: #2d3a4d;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Author `display` on components overrides the UA `[hidden]` rule; restore it. */
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+#app {
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 1rem 1.25rem 2rem;
+}
+
+.header h1 {
+  margin: 0 0 0.25rem;
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.subtitle a {
+  color: var(--accent);
+}
+
+.hud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-start;
+  margin: 1rem 0;
+}
+
+.task-panel {
+  flex: 1 1 18rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+}
+
+.task-toki {
+  margin: 0;
+  line-height: 1.5;
+  font-size: 1.35rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.progress {
+  align-self: center;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.world-wrap {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.75rem;
+  overflow: auto;
+}
+
+.grid {
+  display: grid;
+  gap: 0;
+  width: fit-content;
+  margin: 0 auto;
+  background: #1e2a3a;
+  border: none;
+  border-radius: 0;
+}
+
+.cell {
+  width: 2.75rem;
+  height: 2.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.65rem;
+  line-height: 1;
+  background: #1e2a3a;
+  user-select: none;
+}
+
+.cell.floor {
+  background: #1e2a3a;
+}
+
+.cell .player {
+  position: absolute;
+  font-size: 1.5rem;
+  filter: drop-shadow(0 0 2px #000);
+}
+
+.cell-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.controls-panel {
+  margin-top: 1rem;
+}
+
+.keys-help {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.keys-gap {
+  display: inline-block;
+  width: 0.75rem;
+}
+
+kbd {
+  display: inline-block;
+  padding: 0.12rem 0.35rem;
+  font-size: 0.75rem;
+  font-family: inherit;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.win-banner {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  background: rgba(15, 20, 25, 0.88);
+  z-index: 10;
+}
+
+.win-banner p {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+#restart {
+  padding: 0.5rem 1.25rem;
+  font-size: 1rem;
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #0f1419;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.shake {
+  animation: shake 0.35s ease;
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}

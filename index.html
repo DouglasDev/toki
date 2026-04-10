@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="tok">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>musi · lipu 1</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="header">
+        <h1>musi</h1>
+        <p class="subtitle" lang="tok">lipu sona · nanpa wan</p>
+      </header>
+      <section class="hud">
+        <div class="task-panel">
+          <p id="task-toki" class="task-toki" lang="tok"></p>
+        </div>
+        <div class="progress">
+          <span id="progress-text"></span>
+        </div>
+      </section>
+      <div id="world-wrap" class="world-wrap">
+        <div id="grid" class="grid" aria-label="ma"></div>
+      </div>
+      <section class="controls-panel">
+        <p class="keys-help" aria-label="ilo">
+          <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd>
+          <span class="keys-gap"></span>
+          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
+          <span class="keys-gap"></span>
+          <kbd>␣</kbd>
+        </p>
+      </section>
+      <div id="win-banner" class="win-banner" hidden>
+        <p lang="tok">pona!</p>
+        <button type="button" id="restart" lang="tok">sin</button>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
