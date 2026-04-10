@@ -1,35 +1,41 @@
 import { TASKS, TILE_EMOJI } from './gameData.js';
+import type { Entity, GameState, TileId } from './types.js';
 import {
   applyExitTile,
-  tryMovePlayer,
   afterPlayerStep,
-  tryPlayerAction,
   buildThoughts,
   tileAt,
+  tryMovePlayer,
+  tryPlayerAction,
 } from './sim.js';
 
-const gridEl = document.getElementById('grid');
-const thoughtsEl = document.getElementById('thoughts');
-const taskTokiEl = document.getElementById('task-toki');
-const progressTextEl = document.getElementById('progress-text');
-const winBanner = document.getElementById('win-banner');
-const loseBanner = document.getElementById('lose-banner');
-const restartBtn = document.getElementById('restart');
-const restartLoseBtn = document.getElementById('restart-lose');
-const resetStageBtn = document.getElementById('reset-stage');
-const skipStageBtn = document.getElementById('skip-stage');
+function mustGetElementById<T extends HTMLElement>(id: string): T {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`Missing element #${id}`);
+  return el as T;
+}
 
-/** Parsed from `--cell-size` in style.css (fallback 5.5). */
-function cellSizeRem() {
+const gridEl = mustGetElementById<HTMLDivElement>('grid');
+const thoughtsEl = mustGetElementById<HTMLElement>('thoughts');
+const taskTokiEl = mustGetElementById<HTMLElement>('task-toki');
+const progressTextEl = mustGetElementById<HTMLElement>('progress-text');
+const winBanner = mustGetElementById<HTMLElement>('win-banner');
+const loseBanner = mustGetElementById<HTMLElement>('lose-banner');
+const restartBtn = mustGetElementById<HTMLButtonElement>('restart');
+const restartLoseBtn = mustGetElementById<HTMLButtonElement>('restart-lose');
+const resetStageBtn = mustGetElementById<HTMLButtonElement>('reset-stage');
+const skipStageBtn = mustGetElementById<HTMLButtonElement>('skip-stage');
+
+function cellSizeRem(): number {
   const raw = getComputedStyle(document.documentElement).getPropertyValue('--cell-size').trim();
   const n = parseFloat(raw);
   return Number.isFinite(n) ? n : 5.5;
 }
 
 let taskIndex = 0;
-let state;
+let state: GameState;
 
-function kiliSizeClass(t) {
+function kiliSizeClass(t: TileId): string {
   if (t === 'kili_s') return 'kili-s';
   if (t === 'kili_m') return 'kili-m';
   if (t === 'kili_l') return 'kili-l';
@@ -37,13 +43,13 @@ function kiliSizeClass(t) {
   return '';
 }
 
-function soweliSizeClass(e) {
+function soweliSizeClass(e: Entity): string {
   if (e.variant === 'lili') return 'soweli-lili';
   if (e.variant === 'suli') return 'soweli-suli';
   return 'soweli-norm';
 }
 
-function renderThoughts() {
+function renderThoughts(): void {
   thoughtsEl.replaceChildren();
   for (const row of buildThoughts(state)) {
     const line = document.createElement('div');
@@ -60,7 +66,7 @@ function renderThoughts() {
   }
 }
 
-function renderGrid() {
+function renderGrid(): void {
   gridEl.replaceChildren();
   gridEl.style.gridTemplateColumns = `repeat(${state.width}, ${cellSizeRem()}rem)`;
 
@@ -85,7 +91,7 @@ function renderGrid() {
 
       const here = state.entities.filter((e) => e.x === x && e.y === y);
       here.sort((a, b) => {
-        const o = { npc: 0, soweli: 1 };
+        const o: Record<string, number> = { npc: 0, soweli: 1 };
         return (o[a.role] ?? 2) - (o[b.role] ?? 2);
       });
       let npcIdx = 0;
@@ -114,14 +120,15 @@ function renderGrid() {
   }
 }
 
-function renderAll() {
+function renderAll(): void {
   renderGrid();
   renderThoughts();
 }
 
-function loadTask(index) {
+function loadTask(index: number): void {
   taskIndex = index;
   const task = TASKS[index];
+  if (!task) throw new Error(`Invalid task index ${index}`);
   taskTokiEl.textContent = task.toki;
   progressTextEl.textContent = `${index + 1} / ${TASKS.length}`;
 
@@ -130,7 +137,7 @@ function loadTask(index) {
   renderAll();
 }
 
-function advanceWin() {
+function advanceWin(): void {
   if (taskIndex + 1 >= TASKS.length) {
     winBanner.hidden = false;
     return;
@@ -138,13 +145,13 @@ function advanceWin() {
   loadTask(taskIndex + 1);
 }
 
-function shake(el) {
+function shake(el: HTMLElement): void {
   el.classList.remove('shake');
   void el.offsetWidth;
   el.classList.add('shake');
 }
 
-function onKeydown(e) {
+function onKeydown(e: KeyboardEvent): void {
   if (winBanner.hidden === false || loseBanner.hidden === false) return;
 
   const key = e.key.toLowerCase();
@@ -189,19 +196,19 @@ function onKeydown(e) {
   }
 }
 
-function restart() {
+function restart(): void {
   winBanner.hidden = true;
   loseBanner.hidden = true;
   loadTask(0);
 }
 
-function resetCurrentStage() {
+function resetCurrentStage(): void {
   winBanner.hidden = true;
   loseBanner.hidden = true;
   loadTask(taskIndex);
 }
 
-function skipCurrentStage() {
+function skipCurrentStage(): void {
   winBanner.hidden = true;
   loseBanner.hidden = true;
   advanceWin();

@@ -1,11 +1,23 @@
-/** Turn simulation, AI, thoughts, win/lose rules. */
+import type {
+  ActionResult,
+  EatTarget,
+  Entity,
+  GameState,
+  KiliCell,
+  LastAte,
+  SoweliVariant,
+  StepResult,
+  ThoughtRow,
+  TileId,
+  Vec2,
+} from './types.js';
 
-function manhattan(a, b) {
+function manhattan(a: Vec2, b: Vec2): number {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 }
 
 /** One step toward `to`, axis with larger delta first. */
-function stepToward(from, to) {
+function stepToward(from: Vec2, to: Vec2): Vec2 | null {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   if (dx === 0 && dy === 0) return null;
@@ -17,19 +29,20 @@ function stepToward(from, to) {
   return { x: from.x + Math.sign(dx), y: from.y };
 }
 
-function inBounds(s, x, y) {
+function inBounds(s: GameState, x: number, y: number): boolean {
   return x >= 0 && y >= 0 && x < s.width && y < s.height;
 }
 
-export function tileAt(s, x, y) {
-  return s.rows[y]?.[x] ?? 'wall';
+export function tileAt(s: GameState, x: number, y: number): TileId {
+  const row = s.rows[y];
+  return row?.[x] ?? 'wall';
 }
 
-function isWalkableTile(t) {
+function isWalkableTile(t: TileId): boolean {
   return t === 'floor' || t === 'exit' || t.startsWith('kili');
 }
 
-function blockingEntityAt(s, x, y, excludeId) {
+function blockingEntityAt(s: GameState, x: number, y: number, excludeId: string | null): Entity | null {
   for (const e of s.entities) {
     if (e.id === excludeId || e.caught || e.escaped) continue;
     if (e.x === x && e.y === y) return e;
@@ -37,13 +50,13 @@ function blockingEntityAt(s, x, y, excludeId) {
   return null;
 }
 
-function soweliAt(s, x, y) {
+function soweliAt(s: GameState, x: number, y: number): Entity | undefined {
   return s.entities.find(
     (e) => e.role === 'soweli' && e.x === x && e.y === y && !e.caught && !e.escaped,
   );
 }
 
-function canPlayerEnter(s, x, y) {
+function canPlayerEnter(s: GameState, x: number, y: number): boolean {
   if (!inBounds(s, x, y)) return false;
   const t = tileAt(s, x, y);
   if (t === 'wall') return false;
@@ -56,7 +69,7 @@ function canPlayerEnter(s, x, y) {
   return false;
 }
 
-function canNpcEnter(s, x, y, npcId) {
+function canNpcEnter(s: GameState, x: number, y: number, npcId: string): boolean {
   if (!inBounds(s, x, y)) return false;
   const t = tileAt(s, x, y);
   if (t === 'wall') return false;
@@ -70,15 +83,15 @@ function canNpcEnter(s, x, y, npcId) {
   return false;
 }
 
-function canDogEnter(s, x, y) {
+function canDogEnter(s: GameState, x: number, y: number): boolean {
   if (!inBounds(s, x, y)) return false;
   const t = tileAt(s, x, y);
   if (t === 'wall') return false;
   return isWalkableTile(t);
 }
 
-function nearestFrom(pts, pos) {
-  let best = null;
+function nearestFrom(pts: Vec2[], pos: Vec2): Vec2 | null {
+  let best: Vec2 | null = null;
   let d = 1e9;
   for (const p of pts) {
     const m = manhattan(pos, p);
@@ -90,8 +103,8 @@ function nearestFrom(pts, pos) {
   return best;
 }
 
-function allKiliCells(s) {
-  const cells = [];
+function allKiliCells(s: GameState): KiliCell[] {
+  const cells: KiliCell[] = [];
   for (let y = 0; y < s.height; y++) {
     for (let x = 0; x < s.width; x++) {
       const t = tileAt(s, x, y);
@@ -101,7 +114,9 @@ function allKiliCells(s) {
   return cells;
 }
 
-function tryMoveNpc(s, npc, destFn) {
+type NpcDestFn = (s: GameState, npc: Entity) => Vec2 | null;
+
+function tryMoveNpc(s: GameState, npc: Entity, destFn: NpcDestFn): void {
   const dest = destFn(s, npc);
   if (!dest) return;
   const nx = dest.x;
@@ -112,50 +127,52 @@ function tryMoveNpc(s, npc, destFn) {
   npc.y = ny;
   if (t.startsWith('kili')) {
     const raw = t.replace('kili_', '');
-    const kind = raw === 'rotten' ? 'rotten' : raw;
+    const kind: LastAte = raw === 'rotten' ? 'rotten' : (raw as EatTarget);
     s.rows[ny][nx] = 'floor';
     npc.lastAte = kind;
   }
 }
 
-function npcTargetExit(s, npc) {
+function npcTargetExit(s: GameState, npc: Entity): Vec2 | null {
   if (!s.exit || npc.caught || npc.escaped) return null;
   return stepToward(npc, s.exit);
 }
 
-function npcTargetDogPona(s, npc) {
+function npcTargetDogPona(s: GameState, npc: Entity): Vec2 | null {
   const dog = s.entities.find((e) => e.role === 'soweli' && e.variant === 'pona');
   if (!dog) return null;
   return stepToward(npc, dog);
 }
 
-function npcTargetNearestKili(s, npc) {
+function npcTargetNearestKili(s: GameState, npc: Entity): Vec2 | null {
   const kilis = allKiliCells(s);
   if (!kilis.length) return null;
   const nearest = nearestFrom(
     kilis.map((c) => ({ x: c.x, y: c.y })),
     npc,
   );
+  if (!nearest) return null;
   return stepToward(npc, nearest);
 }
 
-function npcTargetNearestRotten(s, npc) {
+function npcTargetNearestRotten(s: GameState, npc: Entity): Vec2 | null {
   const rotten = allKiliCells(s).filter((c) => c.t === 'kili_rotten');
   if (!rotten.length) return null;
   const nearest = nearestFrom(
     rotten.map((c) => ({ x: c.x, y: c.y })),
     npc,
   );
+  if (!nearest) return null;
   return stepToward(npc, nearest);
 }
 
-function npcTargetSoweliVariant(s, npc, variant) {
+function npcTargetSoweliVariant(s: GameState, npc: Entity, variant: SoweliVariant): Vec2 | null {
   const dog = s.entities.find((e) => e.role === 'soweli' && e.variant === variant);
   if (!dog) return null;
   return stepToward(npc, dog);
 }
 
-export function runNpcTurns(s) {
+export function runNpcTurns(s: GameState): void {
   const npcs = s.entities.filter((e) => e.role === 'npc');
   for (const npc of npcs) {
     if (npc.caught || npc.escaped) continue;
@@ -181,15 +198,15 @@ export function runNpcTurns(s) {
   }
 }
 
-function chaseTargets(s) {
-  const pts = [{ ...s.player }];
+function chaseTargets(s: GameState): Vec2[] {
+  const pts: Vec2[] = [{ ...s.player }];
   for (const e of s.entities) {
     if (e.role === 'npc' && !e.caught && !e.escaped) pts.push({ x: e.x, y: e.y });
   }
   return pts;
 }
 
-function runDogTurn(s) {
+function runDogTurn(s: GameState): StepResult {
   const dog = s.entities.find((e) => e.role === 'soweli' && e.variant === 'ike');
   if (!dog || s.dogFriendly) return null;
 
@@ -211,14 +228,14 @@ function runDogTurn(s) {
   return null;
 }
 
-function checkPlayerCaughtByDog(s) {
+function checkPlayerCaughtByDog(s: GameState): StepResult {
   const dog = s.entities.find((e) => e.role === 'soweli' && e.variant === 'ike');
   if (!dog || s.dogFriendly) return null;
   if (dog.x === s.player.x && dog.y === s.player.y) return 'lose';
   return null;
 }
 
-export function applyExitTile(s) {
+export function applyExitTile(s: GameState): void {
   if (s.exit) {
     const { x, y } = s.exit;
     if (inBounds(s, x, y) && tileAt(s, x, y) !== 'wall') {
@@ -227,7 +244,7 @@ export function applyExitTile(s) {
   }
 }
 
-export function tryMovePlayer(s, dx, dy) {
+export function tryMovePlayer(s: GameState, dx: number, dy: number): boolean {
   const nx = s.player.x + dx;
   const ny = s.player.y + dy;
   if (!canPlayerEnter(s, nx, ny)) return false;
@@ -236,7 +253,7 @@ export function tryMovePlayer(s, dx, dy) {
   return true;
 }
 
-export function afterPlayerStep(s) {
+export function afterPlayerStep(s: GameState): StepResult {
   if (s.exit && s.player.x === s.exit.x && s.player.y === s.exit.y) {
     if (s.mode === 'flee_bad_soweli' || s.mode === 'flee_bad_kili') return 'win';
   }
@@ -254,7 +271,7 @@ export function afterPlayerStep(s) {
   return null;
 }
 
-export function tryPlayerAction(s) {
+export function tryPlayerAction(s: GameState): ActionResult {
   const { x, y } = s.player;
   const t = tileAt(s, x, y);
 
@@ -262,11 +279,13 @@ export function tryPlayerAction(s) {
     if (!t.startsWith('kili')) {
       return 'bad';
     }
-    const kind = t === 'kili_s' ? 's' : t === 'kili_m' ? 'm' : t === 'kili_l' ? 'l' : null;
+    const kind: EatTarget | null =
+      t === 'kili_s' ? 's' : t === 'kili_m' ? 'm' : t === 'kili_l' ? 'l' : null;
     if (!kind) {
       return 'bad';
     }
-    if (kind === s.eatTarget) {
+    const target = s.eatTarget;
+    if (target && kind === target) {
       s.rows[y][x] = 'floor';
       return 'win';
     }
@@ -296,20 +315,21 @@ export function tryPlayerAction(s) {
   return 'noop';
 }
 
-function distToNearestBadDog(s) {
+function distToNearestBadDog(s: GameState): number {
   const dog = s.entities.find((e) => e.role === 'soweli' && e.variant === 'ike');
   if (!dog) return 99;
   return manhattan(s.player, dog);
 }
 
-function npcEatThought(s, npc) {
+function npcEatThought(s: GameState, npc: Entity): string | null {
   if (!npc.lastAte || s.mode !== 'eat_kili') return null;
   const ok = s.eatTarget;
+  if (!ok) return null;
   if (npc.lastAte === ok) return '😊';
   return '🤢';
 }
 
-function npcThought(s, npc) {
+function npcThought(s: GameState, npc: Entity): string {
   if (npc.caught) return '😵';
   if (npc.escaped) return '😌';
   if (npc.lastAte === 'rotten') return '🤢';
@@ -325,7 +345,7 @@ function npcThought(s, npc) {
   return '·';
 }
 
-function soweliThought(s, e) {
+function soweliThought(_s: GameState, e: Entity): string {
   if (e.variant === 'ike') return '😠';
   if (e.variant === 'pona') return '😊';
   if (e.variant === 'lili') return '🥺';
@@ -333,8 +353,8 @@ function soweliThought(s, e) {
   return '🐕';
 }
 
-export function buildThoughts(s) {
-  const rows = [];
+export function buildThoughts(s: GameState): ThoughtRow[] {
+  const rows: ThoughtRow[] = [];
 
   const pd = distToNearestBadDog(s);
   let pThought = '🙂';
@@ -346,15 +366,15 @@ export function buildThoughts(s) {
 
   rows.push({ key: 'p', glyph: '🧍', bubble: pThought });
 
-  let npcN = 0;
+  let npcIdx = 0;
   for (const e of s.entities) {
     if (e.role === 'npc') {
-      npcN += 1;
       rows.push({
         key: e.id,
-        glyph: npcN % 2 ? '🧑' : '🧒',
+        glyph: npcIdx % 2 ? '🧒' : '🧑',
         bubble: npcThought(s, e),
       });
+      npcIdx += 1;
     } else if (e.role === 'soweli') {
       rows.push({
         key: e.id,

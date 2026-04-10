@@ -1,6 +1,14 @@
-/** Worlds + task initial state. Meaning is shown through play, not glosses. */
+import type {
+  GameState,
+  Task,
+  TaskInitBase,
+  TileId,
+  TilePlacement,
+  WallPlacement,
+  World,
+} from './types.js';
 
-export const TILE_EMOJI = {
+export const TILE_EMOJI: Partial<Record<TileId, string>> = {
   floor: '',
   wall: '⬛',
   exit: '🚪',
@@ -10,13 +18,19 @@ export const TILE_EMOJI = {
   kili_rotten: '🍎',
 };
 
-/** @typedef {{ id: string, role: 'npc' | 'soweli', x: number, y: number, variant?: 'lili' | 'suli', caught?: boolean, escaped?: boolean, lastAte?: 's' | 'm' | 'l' | 'rotten' }} Entity */
-
-/** @typedef {{ rows: string[][], width: number, height: number, player: {x:number,y:number}, entities: Entity[], exit: {x:number,y:number}|null, mode: string, dogFriendly: boolean, seed: number }} GameState */
-
-export function makeWorld({ width, height, tiles = [], walls = [] }) {
-  const rows = Array.from({ length: height }, () =>
-    Array.from({ length: width }, () => 'floor'),
+export function makeWorld({
+  width,
+  height,
+  tiles = [],
+  walls = [],
+}: {
+  width: number;
+  height: number;
+  tiles?: readonly TilePlacement[];
+  walls?: readonly WallPlacement[];
+}): World {
+  const rows: TileId[][] = Array.from({ length: height }, () =>
+    Array.from({ length: width }, (): TileId => 'floor'),
   );
   for (const [x, y] of walls) {
     if (y >= 0 && y < height && x >= 0 && x < width) rows[y][x] = 'wall';
@@ -29,12 +43,11 @@ export function makeWorld({ width, height, tiles = [], walls = [] }) {
   return { width, height, rows };
 }
 
-function cloneRows(rows) {
+function cloneRows(rows: TileId[][]): TileId[][] {
   return rows.map((r) => [...r]);
 }
 
-/** Deep initial state for each task. */
-function baseState(world, rest) {
+function baseState(world: World, rest: TaskInitBase): GameState {
   return {
     rows: cloneRows(world.rows),
     width: world.width,
@@ -50,7 +63,7 @@ function baseState(world, rest) {
   };
 }
 
-export const TASKS = [
+export const TASKS: Task[] = [
   {
     id: 1,
     toki: 'soweli li ike.',
