@@ -8,6 +8,11 @@ import type { Entity, GameState, TileId } from './types.js';
 
 const COLLISION_LAYER = 'ground';
 
+/** Tiles per second — keep in sync with `buildCharacterConfigs` (used for UI motion). */
+export const PLAYER_TILES_PER_SEC = 8;
+export const ENTITY_TILES_PER_SEC = 5;
+export const BAD_DOG_TILES_PER_SEC = 6;
+
 /** Walls block pathfinding; walkable specials use `tileWalkableForPlayer` on moveTo. */
 export function buildWallCollisionLayer(rows: TileId[][]): number[][] {
   return rows.map((row) => row.map((t) => (t === 'wall' ? 1 : 0)));
@@ -25,14 +30,15 @@ export function buildCharacterConfigs(state: GameState): CharacterDataHeadless[]
     {
       id: 'player',
       startPosition: { ...state.player },
-      speed: 8,
+      speed: PLAYER_TILES_PER_SEC,
     },
   ];
   for (const e of state.entities) {
     chars.push({
       id: e.id,
       startPosition: { x: e.x, y: e.y },
-      speed: e.role === 'soweli' && e.variant === 'ike' ? 6 : 5,
+      speed:
+        e.role === 'soweli' && e.variant === 'ike' ? BAD_DOG_TILES_PER_SEC : ENTITY_TILES_PER_SEC,
       collides: entityCollides(e, state),
     });
   }

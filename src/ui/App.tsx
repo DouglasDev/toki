@@ -22,9 +22,8 @@ function GameShell() {
           <GameGrid
             state={snapshot.state}
             gridShakeGeneration={snapshot.gridShakeGeneration}
-            selectedCell={snapshot.selectedCell}
             paused={snapshot.winOpen || snapshot.loseOpen}
-            gameVersion={snapshot.version}
+            layoutGeneration={snapshot.layoutGeneration}
             session={session}
           />
         </div>

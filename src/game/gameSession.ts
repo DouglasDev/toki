@@ -9,7 +9,33 @@ import {
   tryPlayerAction,
 } from './sim.js';
 import { createGridEngineForState } from './gridAdapter.js';
-import type { GridEngineHeadless } from 'grid-engine';
+import { Direction, type GridEngineHeadless } from 'grid-engine';
+
+/** Must match `MAX_MOVEMENT_PROGRESS` in grid-engine’s `GridCharacter`. */
+const GE_MOVEMENT_PROGRESS_MAX = 1000;
+
+function directionToTileDelta(d: Direction): { x: number; y: number } {
+  switch (d) {
+    case Direction.LEFT:
+      return { x: -1, y: 0 };
+    case Direction.RIGHT:
+      return { x: 1, y: 0 };
+    case Direction.UP:
+      return { x: 0, y: -1 };
+    case Direction.DOWN:
+      return { x: 0, y: 1 };
+    case Direction.UP_LEFT:
+      return { x: -1, y: -1 };
+    case Direction.UP_RIGHT:
+      return { x: 1, y: -1 };
+    case Direction.DOWN_LEFT:
+      return { x: -1, y: 1 };
+    case Direction.DOWN_RIGHT:
+      return { x: 1, y: 1 };
+    default:
+      return { x: 0, y: 0 };
+  }
+}
 
 /**
  * Immutable snapshot for UI layers (React today, another renderer tomorrow).
@@ -24,8 +50,8 @@ export interface GameSessionSnapshot {
   readonly winOpen: boolean;
   readonly loseOpen: boolean;
   readonly gridShakeGeneration: number;
-  /** Last cell the player clicked (for selection + path target). */
-  readonly selectedCell: Readonly<Vec2> | null;
+  /** Bumps only when a task layout is loaded (new / reset stage); use to reset motion overlays. */
+  readonly layoutGeneration: number;
 }
 
 type Listener = () => void;
@@ -40,7 +66,6 @@ export class GameSession {
   private winOpen = false;
   private loseOpen = false;
   private gridShakeGeneration = 0;
-  private selectedCell: Vec2 | null = null;
   private serial = 0;
   private snapshot!: GameSessionSnapshot;
   private readonly listeners = new Set<Listener>();
@@ -50,6 +75,7 @@ export class GameSession {
   private playerPathSub: Subscription | null = null;
   private npcIntervalId: ReturnType<typeof setInterval> | null = null;
   private lastGridNow = 0;
+  private layoutGeneration = 0;
 
   constructor() {
     this.loadTask(0);
@@ -80,11 +106,24 @@ export class GameSession {
     this.lastGridNow = 0;
   }
 
-  /** Integer tile for rendering the player (interpolated grid position). */
-  getPlayerVisualCell(): Vec2 {
+  /**
+   * Fractional tile position for rendering. `getPosition()` is the current *tile*
+   * (integer until a step completes); while moving we blend toward the next tile
+   * using `getMovementProgress()` like the Phaser renderer does internally.
+   */
+  getPlayerWorldPosition(): Vec2 {
     if (!this.grid) return { ...this.state.player };
-    const p = this.grid.getPosition('player');
-    return { x: Math.round(p.x), y: Math.round(p.y) };
+    const base = this.grid.getPosition('player');
+    if (!this.grid.isMoving('player')) {
+      return { x: base.x, y: base.y };
+    }
+    const dir = this.grid.getFacingDirection('player');
+    const step = directionToTileDelta(dir);
+    const t = this.grid.getMovementProgress('player') / GE_MOVEMENT_PROGRESS_MAX;
+    return {
+      x: base.x + step.x * t,
+      y: base.y + step.y * t,
+    };
   }
 
   dispose(): void {
@@ -111,7 +150,7 @@ export class GameSession {
       winOpen: this.winOpen,
       loseOpen: this.loseOpen,
       gridShakeGeneration: this.gridShakeGeneration,
-      selectedCell: this.selectedCell ? Object.freeze({ ...this.selectedCell }) : null,
+      layoutGeneration: this.layoutGeneration,
     });
   }
 
@@ -206,7 +245,7 @@ export class GameSession {
     this.state = task.init();
     applyExitTile(this.state);
     this.gridShakeGeneration = 0;
-    this.selectedCell = null;
+    this.layoutGeneration += 1;
 
     this.initGrid();
     this.startNpcTimer();
@@ -224,17 +263,13 @@ export class GameSession {
   }
 
   clickCell(x: number, y: number): void {
-    this.selectedCell = { x, y };
     if (this.winOpen || this.loseOpen || !this.grid) {
-      this.emit();
       return;
     }
     if (x < 0 || y < 0 || x >= this.state.width || y >= this.state.height) {
-      this.emit();
       return;
     }
     if (!tileWalkableForPlayer(this.state, x, y)) {
-      this.emit();
       return;
     }
 
