@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { TILE_EMOJI } from '../../game/gameData.js';
+import type { GameSession } from '../../game/gameSession.js';
 import type { GameState } from '../../game/types.js';
 import { tileAt } from '../../game/sim.js';
 import { kiliSizeClass, readCellSizeRem, soweliSizeClass } from '../presentation/cellStyle.js';
@@ -7,12 +8,21 @@ import { kiliSizeClass, readCellSizeRem, soweliSizeClass } from '../presentation
 export function GameGrid({
   state,
   gridShakeGeneration,
+  selectedCell,
+  paused,
+  gameVersion,
+  session,
 }: {
   state: GameState;
   gridShakeGeneration: number;
+  selectedCell: { x: number; y: number } | null;
+  paused: boolean;
+  gameVersion: number;
+  session: GameSession;
 }) {
   const [shake, setShake] = useState(false);
   const prevGen = useRef(gridShakeGeneration);
+  const [playerCell, setPlayerCell] = useState(() => session.getPlayerVisualCell());
 
   useEffect(() => {
     if (gridShakeGeneration !== prevGen.current) {
@@ -20,6 +30,26 @@ export function GameGrid({
       setShake(true);
     }
   }, [gridShakeGeneration]);
+
+  useEffect(() => {
+    setPlayerCell(session.getPlayerVisualCell());
+  }, [session, gameVersion]);
+
+  useEffect(() => {
+    if (paused) {
+      session.resetGridClock();
+      setPlayerCell(session.getPlayerVisualCell());
+      return;
+    }
+    let id = 0;
+    const loop = (t: number) => {
+      session.tickGrid(t);
+      setPlayerCell(session.getPlayerVisualCell());
+      id = requestAnimationFrame(loop);
+    };
+    id = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(id);
+  }, [session, paused]);
 
   const cellRem = readCellSizeRem();
 
@@ -41,9 +71,16 @@ export function GameGrid({
         });
         let npcIdx = 0;
         const base = TILE_EMOJI[id] ?? '';
+        const selected = selectedCell?.x === x && selectedCell?.y === y;
 
         return (
-          <div className={`cell${id === 'floor' ? ' floor' : ''}`} key={`${x},${y}`}>
+          <button
+            type="button"
+            className={`cell${id === 'floor' ? ' floor' : ''}${selected ? ' selected' : ''}`}
+            key={`${x},${y}`}
+            aria-label={`cell ${x} ${y}`}
+            onClick={() => session.clickCell(x, y)}
+          >
             <div className="cell-inner">
               {base ? (
                 <span className={`tile-base ${kiliSizeClass(id)}`} aria-hidden={true}>
@@ -69,11 +106,11 @@ export function GameGrid({
                   </span>
                 );
               })}
-              {state.player.x === x && state.player.y === y ? (
+              {playerCell.x === x && playerCell.y === y ? (
                 <span className="player">🧍</span>
               ) : null}
             </div>
-          </div>
+          </button>
         );
       })}
     </div>

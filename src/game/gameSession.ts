@@ -1,11 +1,15 @@
-import type { GameState } from './types.js';
+import { Subscription } from 'rxjs';
+import type { GameState, Vec2 } from './types.js';
 import { TASKS } from './gameData.js';
 import {
-  afterPlayerStep,
   applyExitTile,
-  tryMovePlayer,
+  evaluatePlayerStanding,
+  runAutonomousStep,
+  tileWalkableForPlayer,
   tryPlayerAction,
 } from './sim.js';
+import { createGridEngineForState } from './gridAdapter.js';
+import type { GridEngineHeadless } from 'grid-engine';
 
 /**
  * Immutable snapshot for UI layers (React today, another renderer tomorrow).
@@ -20,6 +24,8 @@ export interface GameSessionSnapshot {
   readonly winOpen: boolean;
   readonly loseOpen: boolean;
   readonly gridShakeGeneration: number;
+  /** Last cell the player clicked (for selection + path target). */
+  readonly selectedCell: Readonly<Vec2> | null;
 }
 
 type Listener = () => void;
@@ -34,9 +40,16 @@ export class GameSession {
   private winOpen = false;
   private loseOpen = false;
   private gridShakeGeneration = 0;
+  private selectedCell: Vec2 | null = null;
   private serial = 0;
   private snapshot!: GameSessionSnapshot;
   private readonly listeners = new Set<Listener>();
+
+  private grid: GridEngineHeadless | null = null;
+  private readonly gridSubs: Subscription[] = [];
+  private playerPathSub: Subscription | null = null;
+  private npcIntervalId: ReturnType<typeof setInterval> | null = null;
+  private lastGridNow = 0;
 
   constructor() {
     this.loadTask(0);
@@ -51,6 +64,32 @@ export class GameSession {
 
   getSnapshot(): GameSessionSnapshot {
     return this.snapshot;
+  }
+
+  /** Call each frame while the grid is active so path movement can progress. */
+  tickGrid(nowMs: number): void {
+    if (!this.grid || this.winOpen || this.loseOpen) return;
+    const deltaMs =
+      this.lastGridNow === 0 ? 16 : Math.min(120, nowMs - this.lastGridNow);
+    this.lastGridNow = nowMs;
+    this.grid.update(0, deltaMs);
+  }
+
+  /** Reset grid clock after pauses (e.g. overlay open). */
+  resetGridClock(): void {
+    this.lastGridNow = 0;
+  }
+
+  /** Integer tile for rendering the player (interpolated grid position). */
+  getPlayerVisualCell(): Vec2 {
+    if (!this.grid) return { ...this.state.player };
+    const p = this.grid.getPosition('player');
+    return { x: Math.round(p.x), y: Math.round(p.y) };
+  }
+
+  dispose(): void {
+    this.stopNpcTimer();
+    this.disposeGrid();
   }
 
   private emit(): void {
@@ -72,16 +111,105 @@ export class GameSession {
       winOpen: this.winOpen,
       loseOpen: this.loseOpen,
       gridShakeGeneration: this.gridShakeGeneration,
+      selectedCell: this.selectedCell ? Object.freeze({ ...this.selectedCell }) : null,
     });
+  }
+
+  private clearGridSubs(): void {
+    for (const s of this.gridSubs) {
+      s.unsubscribe();
+    }
+    this.gridSubs.length = 0;
+    this.playerPathSub?.unsubscribe();
+    this.playerPathSub = null;
+  }
+
+  private disposeGrid(): void {
+    this.clearGridSubs();
+    this.grid = null;
+    this.lastGridNow = 0;
+  }
+
+  private initGrid(): void {
+    this.grid = createGridEngineForState(this.state);
+
+    const posSub = this.grid.positionChangeFinished().subscribe((ev) => {
+      if (ev.charId !== 'player') return;
+      this.syncStateFromGrid();
+      const r = evaluatePlayerStanding(this.state);
+      if (r === 'win') queueMicrotask(() => this.advanceOrShowWin());
+      else if (r === 'lose') {
+        this.loseOpen = true;
+        this.emit();
+      } else {
+        this.emit();
+      }
+    });
+    this.gridSubs.push(posSub);
+  }
+
+  private syncStateFromGrid(): void {
+    if (!this.grid) return;
+    const pp = this.grid.getPosition('player');
+    this.state.player.x = Math.round(pp.x);
+    this.state.player.y = Math.round(pp.y);
+    for (const e of this.state.entities) {
+      if (!this.grid.hasCharacter(e.id)) continue;
+      const p = this.grid.getPosition(e.id);
+      e.x = Math.round(p.x);
+      e.y = Math.round(p.y);
+    }
+  }
+
+  private syncGridFromState(): void {
+    if (!this.grid) return;
+    for (const e of this.state.entities) {
+      if (!this.grid.hasCharacter(e.id)) continue;
+      this.grid.stopMovement(e.id);
+      this.grid.setPosition(e.id, { x: e.x, y: e.y });
+    }
+  }
+
+  private startNpcTimer(): void {
+    this.stopNpcTimer();
+    this.npcIntervalId = setInterval(() => this.onNpcTick(), 2000);
+  }
+
+  private stopNpcTimer(): void {
+    if (this.npcIntervalId != null) {
+      clearInterval(this.npcIntervalId);
+      this.npcIntervalId = null;
+    }
+  }
+
+  private onNpcTick(): void {
+    if (this.winOpen || this.loseOpen || !this.grid) return;
+    if (this.grid.isMoving('player')) return;
+
+    const r = runAutonomousStep(this.state);
+    this.syncGridFromState();
+    const r2 = evaluatePlayerStanding(this.state);
+    const lose = r === 'lose' || r2 === 'lose';
+    const win = r === 'win' || r2 === 'win';
+    if (win) this.advanceOrShowWin();
+    else if (lose) this.loseOpen = true;
+    this.emit();
   }
 
   private loadTask(index: number): void {
     const task = TASKS[index];
     if (!task) throw new Error(`Invalid task index ${index}`);
+    this.stopNpcTimer();
+    this.disposeGrid();
+
     this.taskIndex = index;
     this.state = task.init();
     applyExitTile(this.state);
     this.gridShakeGeneration = 0;
+    this.selectedCell = null;
+
+    this.initGrid();
+    this.startNpcTimer();
     this.emit();
   }
 
@@ -95,17 +223,44 @@ export class GameSession {
     this.emit();
   }
 
-  move(dx: number, dy: number): void {
-    if (this.winOpen || this.loseOpen) return;
-    if (!tryMovePlayer(this.state, dx, dy)) return;
-    const r = afterPlayerStep(this.state);
-    if (r === 'win') this.advanceOrShowWin();
-    else if (r === 'lose') this.loseOpen = true;
+  clickCell(x: number, y: number): void {
+    this.selectedCell = { x, y };
+    if (this.winOpen || this.loseOpen || !this.grid) {
+      this.emit();
+      return;
+    }
+    if (x < 0 || y < 0 || x >= this.state.width || y >= this.state.height) {
+      this.emit();
+      return;
+    }
+    if (!tileWalkableForPlayer(this.state, x, y)) {
+      this.emit();
+      return;
+    }
+
+    this.grid.stopMovement('player');
+    this.syncStateFromGrid();
+
+    this.playerPathSub?.unsubscribe();
+    const moveToConfig = {
+      isPositionAllowedFn: (pos: { x: number; y: number }) =>
+        tileWalkableForPlayer(this.state, pos.x, pos.y),
+    };
+    this.playerPathSub = this.grid.moveTo('player', { x, y }, moveToConfig).subscribe({
+      error: () => {
+        /* moveTo can error if blocked; ignore */
+      },
+    });
+
     this.emit();
   }
 
   primaryAction(): void {
     if (this.winOpen || this.loseOpen) return;
+    if (this.grid?.isMoving('player')) {
+      this.grid.stopMovement('player');
+      this.syncStateFromGrid();
+    }
     const r = tryPlayerAction(this.state);
     if (r === 'win') this.advanceOrShowWin();
     else if (r === 'bad') {

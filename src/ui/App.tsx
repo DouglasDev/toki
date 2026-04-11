@@ -19,7 +19,14 @@ function GameShell() {
       <Hud session={session} snapshot={snapshot} />
       <div className="play-row">
         <div className="world-wrap">
-          <GameGrid state={snapshot.state} gridShakeGeneration={snapshot.gridShakeGeneration} />
+          <GameGrid
+            state={snapshot.state}
+            gridShakeGeneration={snapshot.gridShakeGeneration}
+            selectedCell={snapshot.selectedCell}
+            paused={snapshot.winOpen || snapshot.loseOpen}
+            gameVersion={snapshot.version}
+            session={session}
+          />
         </div>
         <ThoughtPanel state={snapshot.state} />
       </div>

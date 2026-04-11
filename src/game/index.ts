@@ -7,10 +7,11 @@ export type * from './types.js';
 export { TILE_EMOJI, TASKS, makeWorld } from './gameData.js';
 export {
   applyExitTile,
-  afterPlayerStep,
   buildThoughts,
+  evaluatePlayerStanding,
+  runAutonomousStep,
   tileAt,
-  tryMovePlayer,
+  tileWalkableForPlayer,
   tryPlayerAction,
 } from './sim.js';
 export { GameSession, type GameSessionSnapshot } from './gameSession.js';

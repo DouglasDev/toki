@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useRef,
   useSyncExternalStore,
   type ReactNode,
@@ -14,6 +15,14 @@ export function GameSessionProvider({ children }: { children: ReactNode }) {
   if (!ref.current) {
     ref.current = new GameSession();
   }
+  useEffect(() => {
+    return () => {
+      ref.current?.dispose();
+      // Strict Mode remounts without recreating `useRef`; clear so the next mount
+      // runs `new GameSession()` instead of reusing a disposed session.
+      ref.current = null;
+    };
+  }, []);
   return (
     <GameSessionContext.Provider value={ref.current}>{children}</GameSessionContext.Provider>
   );

@@ -253,22 +253,35 @@ export function tryMovePlayer(s: GameState, dx: number, dy: number): boolean {
   return true;
 }
 
-export function afterPlayerStep(s: GameState): StepResult {
-  if (s.exit && s.player.x === s.exit.x && s.player.y === s.exit.y) {
-    if (s.mode === 'flee_bad_soweli' || s.mode === 'flee_bad_kili') return 'win';
+/** Tile rules for pathfinding (walls + rotten); character collisions handled by Grid Engine. */
+export function tileWalkableForPlayer(state: GameState, x: number, y: number): boolean {
+  if (x < 0 || y < 0 || x >= state.width || y >= state.height) return false;
+  const t = tileAt(state, x, y);
+  if (t === 'wall') return false;
+  if (state.mode === 'flee_bad_kili' && t === 'kili_rotten') return false;
+  return t === 'floor' || t === 'exit' || t.startsWith('kili');
+}
+
+export function evaluatePlayerStanding(state: GameState): StepResult {
+  if (state.exit && state.player.x === state.exit.x && state.player.y === state.exit.y) {
+    if (state.mode === 'flee_bad_soweli' || state.mode === 'flee_bad_kili') return 'win';
   }
+  return checkPlayerCaughtByDog(state);
+}
 
-  let r = checkPlayerCaughtByDog(s);
+/** One autonomous tick: NPCs then dog (used on a timer, not after each player step). */
+export function runAutonomousStep(state: GameState): StepResult {
+  runNpcTurns(state);
+  let r = checkPlayerCaughtByDog(state);
   if (r) return r;
-
-  runNpcTurns(s);
-  r = checkPlayerCaughtByDog(s);
+  r = runDogTurn(state);
   if (r) return r;
+  return checkPlayerCaughtByDog(state);
+}
 
-  r = runDogTurn(s);
-  if (r) return r;
-
-  return null;
+/** @deprecated NPCs advance on a timer; use `evaluatePlayerStanding` after each player tile. */
+export function afterPlayerStep(s: GameState): StepResult {
+  return evaluatePlayerStanding(s);
 }
 
 export function tryPlayerAction(s: GameState): ActionResult {
