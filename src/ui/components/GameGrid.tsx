@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { TILE_EMOJI } from '../../game/gameData.js';
 import {
   BAD_DOG_TILES_PER_SEC,
@@ -6,7 +6,7 @@ import {
 } from '../../game/gridAdapter.js';
 import type { GameSession } from '../../game/gameSession.js';
 import type { Entity, GameState } from '../../game/types.js';
-import { tileAt } from '../../game/sim.js';
+import { buildThoughts, tileAt } from '../../game/sim.js';
 import { kiliSizeClass, readCellSizeRem, soweliSizeClass } from '../presentation/cellStyle.js';
 
 function entityTilesPerSec(e: Entity): number {
@@ -41,14 +41,27 @@ function sortEntitiesForDraw(entities: Entity[]): Entity[] {
   });
 }
 
+function ComicThoughtBubble({ text }: { text: string }) {
+  return (
+    <div className="comic-thought-wrap">
+      <div className="comic-thought-bubble" role="img" aria-label={`Thought: ${text}`}>
+        {text}
+      </div>
+    </div>
+  );
+}
+
 export function GameGrid({
   state,
+  thoughtVersion,
   gridShakeGeneration,
   paused,
   layoutGeneration,
   session,
 }: {
   state: GameState;
+  /** Bumps when gameplay emits so thought text refreshes (state is mutated in place). */
+  thoughtVersion: number;
   gridShakeGeneration: number;
   paused: boolean;
   layoutGeneration: number;
@@ -115,6 +128,14 @@ export function GameGrid({
     return () => cancelAnimationFrame(id);
   }, [session, paused]);
 
+  const thoughtByKey = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const row of buildThoughts(state)) {
+      m.set(row.key, row.bubble);
+    }
+    return m;
+  }, [state, thoughtVersion]);
+
   const cellRem = readCellSizeRem();
   const playerPos = session.getPlayerWorldPosition();
   const sortedEntities = sortEntitiesForDraw(state.entities);
@@ -156,7 +177,7 @@ export function GameGrid({
         })}
       </div>
 
-      <div className="grid-actors" aria-hidden={true}>
+      <div className="grid-actors">
         {sortedEntities.map((ent) => {
           const vis = entityVisualsRef.current.get(ent.id) ?? { x: ent.x, y: ent.y };
           const isNpc = ent.role === 'npc';
@@ -168,6 +189,7 @@ export function GameGrid({
                 : '🧑'
             : '🐕';
           if (isNpc) npcIdx += 1;
+          const thought = thoughtByKey.get(ent.id) ?? '·';
           return (
             <div
               key={ent.id}
@@ -178,8 +200,10 @@ export function GameGrid({
                 zIndex: isNpc ? 1 : 2,
               }}
             >
+              <ComicThoughtBubble text={thought} />
               <span
                 className={`entity ${isNpc ? 'npc-layer' : 'soweli-layer'} ${!isNpc ? soweliSizeClass(ent) : ''}`}
+                aria-hidden={true}
               >
                 {glyph}
               </span>
@@ -194,7 +218,10 @@ export function GameGrid({
             zIndex: 4,
           }}
         >
-          <span className="player">🧍</span>
+          <ComicThoughtBubble text={thoughtByKey.get('p') ?? '🙂'} />
+          <span className="player" aria-hidden={true}>
+            🧍
+          </span>
         </div>
       </div>
     </div>

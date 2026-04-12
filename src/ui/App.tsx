@@ -5,8 +5,6 @@ import { GameOverlays } from './components/GameOverlays.js';
 import { Header } from './components/Header.js';
 import { Hud } from './components/Hud.js';
 import { KeyLegend } from './components/KeyLegend.js';
-import { ThoughtPanel } from './components/ThoughtPanel.js';
-
 function GameShell() {
   const session = useGameSession();
   const snapshot = useGameSnapshot();
@@ -21,13 +19,13 @@ function GameShell() {
         <div className="world-wrap">
           <GameGrid
             state={snapshot.state}
+            thoughtVersion={snapshot.version}
             gridShakeGeneration={snapshot.gridShakeGeneration}
             paused={snapshot.winOpen || snapshot.loseOpen}
             layoutGeneration={snapshot.layoutGeneration}
             session={session}
           />
         </div>
-        <ThoughtPanel state={snapshot.state} />
       </div>
       <KeyLegend />
       <GameOverlays session={session} winOpen={snapshot.winOpen} loseOpen={snapshot.loseOpen} />
